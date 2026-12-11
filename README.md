@@ -1,5 +1,5 @@
-# Onexpower-G1_Edition
-Onexpower - G1 Edition | Cinnamon Applet | Onexplayer G1 Power &amp; Performance Controls for the Cinnamon Desktop Environment
+# Onexpower - G1 Edition
+Cinnamon Applet | Onexplayer G1 Power &amp; Performance Controls for the Cinnamon Desktop Environment
 
 
 
@@ -29,11 +29,11 @@ Make sure the ACPI_Call DKMS module is installed and loaded, or this applet will
 The below instructions are for Linux Mint Debian Edition 7.
 
 ### Install acpi_call (If you haven't already.)
-sudo apt install acpi-call-dkms   
+```sudo apt install acpi-call-dkms```
 
 ### Load acpi_call (If you haven't already.)
-sudo modprobe acpi_call
-echo "acpi_call" | sudo tee /etc/modules   
+```sudo modprobe acpi_call```
+```echo "acpi_call" | sudo tee /etc/modules```
 
 
 
@@ -82,22 +82,22 @@ This step is automated for you, if you entered your password correctly right aft
 ### Clean Uninstallation Instructions:
 
 #### Remove the applet (This removes the applet. You can also do this from the Applets GUI menu.)
-rm -rf ~/.local/share/cinnamon/applets/Onexpower-G1_Edition@RFMG
+```rm -rf ~/.local/share/cinnamon/applets/Onexpower-G1_Edition@RFMG```
 
 #### Remove the sudoers rule (This command removes the permissions that was password prompted for on the very first run.)
-sudo rm -f /etc/sudoers.d/onexpower
+```sudo rm -f /etc/sudoers.d/onexpower```
 
 #### Remove acpi_call from auto-load (If you added it for this applet - be sure other software doesn't need it before unloading!)
-sudo sed -i '/acpi_call/d' /etc/modules
+```sudo sed -i '/acpi_call/d' /etc/modules```
 
 #### Remove acpi_call from auto-load (Another option, same as above - be sure other software doesn't need it before unloading!)
-sudo rmmod acpi_call
+```sudo rmmod acpi_call```
 
 #### Remove acpi_call pakage entirely (Be sure other software doesn't need it before uninstalling!)
-sudo apt remove acpi-call-dkms
+```sudo apt remove acpi-call-dkms```
 
 #### Restart Cinnamon to clear the applet without rebooting - (Or you can reboot.)
-cinnamon --replace
+```cinnamon --replace```
 
 
 
