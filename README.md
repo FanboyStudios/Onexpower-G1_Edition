@@ -28,10 +28,10 @@ Make sure the ACPI_Call DKMS module is installed and loaded, or this applet will
 
 The below instructions are for Linux Mint Debian Edition 7.
 
-# Install acpi_call (If you haven't already.)
+### Install acpi_call (If you haven't already.)
 sudo apt install acpi-call-dkms   
 
-# Load acpi_call (If you haven't already.)
+### Load acpi_call (If you haven't already.)
 sudo modprobe acpi_call
 echo "acpi_call" | sudo tee /etc/modules   
 
@@ -81,22 +81,22 @@ Upon loading, the applet applies some optimized, balanced defaults:
 
 Clean Uninstallation Instructions:
 
-# Remove the applet (This removes the applet. You can also do this from the Applets GUI menu.)
+### Remove the applet (This removes the applet. You can also do this from the Applets GUI menu.)
 rm -rf ~/.local/share/cinnamon/applets/Onexpower-G1_Edition@RFMG
 
-# Remove the sudoers rule (This command removes the permissions that was password prompted for on the very first run.)
+### Remove the sudoers rule (This command removes the permissions that was password prompted for on the very first run.)
 sudo rm -f /etc/sudoers.d/onexpower
 
-# Remove acpi_call from auto-load (If you added it for this applet - be sure other software doesn't need it before unloading!)
+### Remove acpi_call from auto-load (If you added it for this applet - be sure other software doesn't need it before unloading!)
 sudo sed -i '/acpi_call/d' /etc/modules
 
-# Remove acpi_call from auto-load (Another option, same as above - be sure other software doesn't need it before unloading!)
+### Remove acpi_call from auto-load (Another option, same as above - be sure other software doesn't need it before unloading!)
 sudo rmmod acpi_call
 
-# Remove acpi_call pakage entirely (Be sure other software doesn't need it before uninstalling!)
+### Remove acpi_call pakage entirely (Be sure other software doesn't need it before uninstalling!)
 sudo apt remove acpi-call-dkms
 
-# Restart Cinnamon to clear the applet without rebooting - (Or you can reboot.)
+### Restart Cinnamon to clear the applet without rebooting - (Or you can reboot.)
 cinnamon --replace
 
 
