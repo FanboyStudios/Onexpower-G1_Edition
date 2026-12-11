@@ -22,7 +22,7 @@ Also, using other software like Handheld Hardware Daemon (HHD) may cause clashes
 
 
 
-Installation Instructions - Part 1 - Required ACPI_CALL DKMS MODULE:
+### Installation Instructions - Part 1 - Required ACPI_CALL DKMS MODULE:
 
 Make sure the ACPI_Call DKMS module is installed and loaded, or this applet will not work.
 
@@ -37,7 +37,7 @@ echo "acpi_call" | sudo tee /etc/modules
 
 
 
-Installation Instructions - Part 2 - Recommended CPU DRIVER OPMODE:
+### Installation Instructions - Part 2 - Recommended CPU DRIVER OPMODE:
 
 Setting your APU's CPU DRIVER OPMODE to "Guided" is recommended, to enable more fine control options. 
 You can use tools like TLP or TLP-GUI to do this. 
@@ -54,7 +54,7 @@ In TLP-GUI:
 
 
 
-Installation Instructions - Part 3 - Required SUDOER Permissions:
+### Installation Instructions - Part 3 - Required SUDOER Permissions:
 
 The applet will automatically ask your password to grant the applet the permissions needed to adjust settings, upon the very first run. Afterwards, you can make settings adjustments without typing your password every time, much like in handheld hardware daemon.
 This step is automated for you, if you entered your password correctly right after loading the applet for the first time... then this is already done! :)
@@ -64,7 +64,7 @@ This step is automated for you, if you entered your password correctly right aft
 
 
 
-Upon loading, the applet applies some optimized, balanced defaults:
+### Upon loading, the applet applies some optimized, balanced defaults:
 
 - TDP Average: 15 Watts (It's enough for most normal tasks, while saving battery.)
 
@@ -79,24 +79,24 @@ Upon loading, the applet applies some optimized, balanced defaults:
 
 
 
-Clean Uninstallation Instructions:
+### Clean Uninstallation Instructions:
 
-### Remove the applet (This removes the applet. You can also do this from the Applets GUI menu.)
+#### Remove the applet (This removes the applet. You can also do this from the Applets GUI menu.)
 rm -rf ~/.local/share/cinnamon/applets/Onexpower-G1_Edition@RFMG
 
-### Remove the sudoers rule (This command removes the permissions that was password prompted for on the very first run.)
+#### Remove the sudoers rule (This command removes the permissions that was password prompted for on the very first run.)
 sudo rm -f /etc/sudoers.d/onexpower
 
-### Remove acpi_call from auto-load (If you added it for this applet - be sure other software doesn't need it before unloading!)
+#### Remove acpi_call from auto-load (If you added it for this applet - be sure other software doesn't need it before unloading!)
 sudo sed -i '/acpi_call/d' /etc/modules
 
-### Remove acpi_call from auto-load (Another option, same as above - be sure other software doesn't need it before unloading!)
+#### Remove acpi_call from auto-load (Another option, same as above - be sure other software doesn't need it before unloading!)
 sudo rmmod acpi_call
 
-### Remove acpi_call pakage entirely (Be sure other software doesn't need it before uninstalling!)
+#### Remove acpi_call pakage entirely (Be sure other software doesn't need it before uninstalling!)
 sudo apt remove acpi-call-dkms
 
-### Restart Cinnamon to clear the applet without rebooting - (Or you can reboot.)
+#### Restart Cinnamon to clear the applet without rebooting - (Or you can reboot.)
 cinnamon --replace
 
 
