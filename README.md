@@ -56,8 +56,11 @@ In TLP-GUI:
 
 ### Installation Instructions - Part 3 - Required SUDOER Permissions:
 
-The applet will automatically ask your password to grant the applet the permissions needed to adjust settings, upon the very first run. Afterwards, you can make settings adjustments without typing your password every time, much like in handheld hardware daemon.
-This step is automated for you, if you entered your password correctly right after loading the applet for the first time... then this is already done! :)
+This applet requires SUDOER permissions so that the changes can be made upon your request without prompting for a password every time, much like how Handheld Hardware Daemon works.
+
+The applet will display a prompt with a button to fix the permissions issue; if permissions haven't been granted (or if they've been removed). 
+
+After permissions have been granted, you can make settings adjustments without typing your password every time, much like in handheld hardware daemon.
 
 
 
@@ -74,7 +77,11 @@ This step is automated for you, if you entered your password correctly right aft
 
 - Target Temp: 70C (To help protect your hardware, especially your battery from swelling due to overheating.)
 
+Your settings aren't saved permanently, and the above defaults will be loaded upon reboot (or whenever the applet reloads).
 
+I've personally ran mine docked, with a 30 watt limit, etc. and ended up having to replace the battery within about a year. So I would suggest not running full power all the time, as TBH 15 watts is enough for most tasks and most older games.
+
+This is a rather niche device after all, and replacement parts like batteries may be expensive and hard to come by (especially in the future - if that even remains possible). Take care of your device and it will last you longer. :)
 
 
 
