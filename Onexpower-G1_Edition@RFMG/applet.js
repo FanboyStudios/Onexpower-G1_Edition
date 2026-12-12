@@ -2,6 +2,7 @@ const Applet = imports.ui.applet;
 const PopupMenu = imports.ui.popupMenu;
 const St = imports.gi.St;
 const GLib = imports.gi.GLib;
+const Gio = imports.gi.Gio;
 const Lang = imports.lang;
 const Util = imports.misc.util;
 
@@ -9,9 +10,9 @@ const Util = imports.misc.util;
 const CPU_MIN   = "/sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq";
 const CPU_MAX   = "/sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq";
 const CPU_EPP   = "/sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference";
-const CPU_EPP_ALL = "/sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference";
+const CPU_EPP_ALL = "/sys/devices/system/cpu*/cpufreq/energy_performance_preference";
 const CPU_GOV   = "/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor";
-const CPU_GOV_ALL = "/sys/devices/system/cpu/cpu*/cpufreq/scaling_governor";
+const CPU_GOV_ALL = "/sys/devices/system/cpu*/cpufreq/scaling_governor";
 const CPU_STATUS = "/sys/devices/system/cpu/amd_pstate/status";
 const ACPI_CALL = "/proc/acpi/call";
 
@@ -36,6 +37,12 @@ const SUDOERS_FILE = "/etc/sudoers.d/onexpower";
 // === APPLET DIR ===
 const APPLET_DIR = GLib.get_home_dir() + "/.local/share/cinnamon/applets/Onexpower-G1_Edition@RFMG";
 
+// NOTE ON SYNC I/O: The constructor and menu-open reads use GLib.file_get_contents()
+// intentionally. They read small local /sys and /proc files (single-line values)
+// that complete in microseconds, and the results are needed synchronously to
+// determine UI state before the menu is displayed. The 5-second tooltip poll
+// uses async Gio.File.load_contents_async() to avoid repeated main-loop blocking.
+
 class OnexpowerApplet extends Applet.IconApplet {
     constructor(metadata, orientation, panel_height, instanceId) {
         super(orientation);
@@ -55,7 +62,17 @@ class OnexpowerApplet extends Applet.IconApplet {
         this._tdpAdvanced = false;
         this._cpuAdvanced = false;
         this._snapping = false;
+        this._tooltipReading = false;
 
+        // The default values that assigned below and in ranges, are sane defaults to protect the system from overheating (which also helps prevent the battery from swelling), 
+        // while also saving battery life, and giving the system "good enough" performance for most normal tasks. The user can raise and lower values in the applet as seen fit.
+        // The sane defaults are then restored upon reboot (or whenever the applet reloads), just in case the user forgets to set them back (like after a gaming session).
+        // Values that are too low can make the system too sluggish, while values that are too high (especially for too long) can lead to shortened hardware life.
+        // The Onexplayer G1 is a rather niche, expensive, very compact, hybrid handheld/gaming laptop; as such this device can get fairly hot.
+        // Replacement parts such as batteries are not too common, and may be expensive to replace (especially in the future - if that even remains possible).
+        // Advanced users may change the values as seen fit, but I would not suggest it. Whether you need more or less power, the sliders are available.
+        
+        // === DEFAULT VALUES ===
         this._tdpAvg = 15;
         this._tdpSustained = 15;
         this._tdpBoost = 15;
@@ -69,14 +86,15 @@ class OnexpowerApplet extends Applet.IconApplet {
         this._acpiCallMissing = !GLib.file_test(ACPI_CALL, GLib.FileTest.EXISTS);
         this._opmodeGuided = (this._cpuMode === "guided");
         this._opmodePromptDismissed = GLib.file_test(APPLET_DIR + "/.opmode_dismissed", GLib.FileTest.EXISTS);
+        this._sudoersMissing = !GLib.file_test(SUDOERS_FILE, GLib.FileTest.EXISTS);
 
         this._readCurrentValues();
 
         this._tooltipTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 5000, () => {
-            this._updateTooltip();
+            this._asyncUpdateTooltip();
             return true;
         });
-        this._updateTooltip();
+        this._asyncUpdateTooltip();
 
         this.menuManager = new PopupMenu.PopupMenuManager(this);
         this.menu = new Applet.AppletPopupMenu(this, orientation);
@@ -90,6 +108,7 @@ class OnexpowerApplet extends Applet.IconApplet {
                 this._applyAllAdvancedStates();
                 this._checkAcpiCall();
                 this._checkOpMode();
+                this._checkSudoers();
             }
         }));
 
@@ -193,6 +212,19 @@ class OnexpowerApplet extends Applet.IconApplet {
         this._statusItem.addActor(this._statusLabel, { span: -1, expand: true });
         this.menu.addMenuItem(this._statusItem);
 
+        // === SUDOERS PROMPT (conditional) ===
+        this._sudoersPromptLabel = new St.Label({ text: "This applet requires SUDOER permissions so that the changes can be made upon your request without prompting for a password every time." });
+        this._sudoersPromptLabel.clipped = false;
+        this._sudoersPromptLabelItem = new PopupMenu.PopupBaseMenuItem({ reactive: false });
+        this._sudoersPromptLabelItem.addActor(this._sudoersPromptLabel, { span: -1, expand: true });
+        this.menu.addMenuItem(this._sudoersPromptLabelItem);
+
+        let sudoersFixBtn = new St.Button({ label: "FIX SUDOER PERMISSIONS ISSUE" });
+        sudoersFixBtn.connect("clicked", Lang.bind(this, this._onFixSudoers));
+        this._sudoersFixBtnItem = new PopupMenu.PopupBaseMenuItem({ reactive: false });
+        this._sudoersFixBtnItem.addActor(sudoersFixBtn, { span: -1, expand: true });
+        this.menu.addMenuItem(this._sudoersFixBtnItem);
+
         // === ACPI CALL PROMPT (conditional) ===
         this._acpiPromptLabel = new St.Label({ text: "Make sure the ACPI_Call DKMS module is installed and loaded, or this applet will not work." });
         this._acpiPromptLabel.clipped = false;
@@ -236,15 +268,16 @@ class OnexpowerApplet extends Applet.IconApplet {
         aboutBtnItem.addActor(aboutBtn, { span: -1, expand: true });
         this.menu.addMenuItem(aboutBtnItem);
 
-        this._checkInstalled();
         this._applyAllAdvancedStates();
         this._applyPromptVisibility();
 
         // === APPLY SETTINGS ON STARTUP ===
-        this._writeTDP(this._tdpAvg, this._tdpAvg, this._tdpAvg, this._tempC);
-        this._run("echo auto | sudo tee " + this._gpuPerfPath + " > /dev/null");
-        let cpuTarget = (this._cpuMode === "active") ? CPU_EPP_ALL : CPU_GOV_ALL;
-        this._run("echo performance | sudo tee " + cpuTarget + " > /dev/null");
+        if (!this._sudoersMissing) {
+            this._writeTDP(this._tdpAvg, this._tdpAvg, this._tdpAvg, this._tempC);
+            this._run("echo " + this._gpuMode + " | sudo tee " + this._gpuPerfPath + " > /dev/null");
+            let cpuTarget = (this._cpuMode === "active") ? CPU_EPP_ALL : CPU_GOV_ALL;
+            this._run("echo " + this._cpuPerfMode + " | sudo tee " + cpuTarget + " > /dev/null");
+        }
     }
 
     on_applet_clicked(event) {
@@ -254,6 +287,7 @@ class OnexpowerApplet extends Applet.IconApplet {
     on_applet_removed_from_panel() {
         if (this._tooltipTimer) {
             GLib.source_remove(this._tooltipTimer);
+            this._tooltipTimer = null;
         }
     }
 
@@ -271,13 +305,23 @@ class OnexpowerApplet extends Applet.IconApplet {
         return "/sys/class/drm/card0/device";
     }
 
-    // === SELF-INSTALL ===
-    _checkInstalled() {
-        if (GLib.file_test(SUDOERS_FILE, GLib.FileTest.EXISTS)) return;
+    // === SUDOERS FIX ===
+    _onFixSudoers() {
         let user = GLib.get_user_name();
         let rule = user + " ALL=(root) NOPASSWD: /usr/bin/tee\n";
         this._run("pkexec /bin/sh -c 'printf \"" + rule + "\" > " + SUDOERS_FILE + " && chmod 440 " + SUDOERS_FILE + "'");
+        this._sudoersMissing = false;
+        this._applyPromptVisibility();
         this._status("Permissions installed.");
+
+        // Apply settings after a short delay to allow pkexec to complete
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2000, () => {
+            this._writeTDP(this._tdpAvg, this._tdpAvg, this._tdpAvg, this._tempC);
+            this._run("echo " + this._gpuMode + " | sudo tee " + this._gpuPerfPath + " > /dev/null");
+            let cpuTarget = (this._cpuMode === "active") ? CPU_EPP_ALL : CPU_GOV_ALL;
+            this._run("echo " + this._cpuPerfMode + " | sudo tee " + cpuTarget + " > /dev/null");
+            return false;
+        });
     }
 
     // === OPEN FILE IN DEFAULT EDITOR ===
@@ -303,14 +347,22 @@ class OnexpowerApplet extends Applet.IconApplet {
         this._applyPromptVisibility();
     }
 
+    // === CHECK SUDOERS ===
+    _checkSudoers() {
+        this._sudoersMissing = !GLib.file_test(SUDOERS_FILE, GLib.FileTest.EXISTS);
+        this._applyPromptVisibility();
+    }
+
     // === APPLY PROMPT VISIBILITY ===
     _applyPromptVisibility() {
-        let showAcpi = this._acpiCallMissing;
-        this._acpiPromptLabelItem.actor.visible = showAcpi;
+        this._acpiPromptLabelItem.actor.visible = this._acpiCallMissing;
 
         let showOpMode = !this._opmodeGuided && !this._opmodePromptDismissed;
         this._opmodePromptLabelItem.actor.visible = showOpMode;
         this._opmodeDismissBtnItem.actor.visible = showOpMode;
+
+        this._sudoersPromptLabelItem.actor.visible = this._sudoersMissing;
+        this._sudoersFixBtnItem.actor.visible = this._sudoersMissing;
     }
 
     // === CONVERSIONS ===
@@ -379,7 +431,7 @@ class OnexpowerApplet extends Applet.IconApplet {
         return h.slice(6,8) + h.slice(4,6) + h.slice(2,4) + h.slice(0,2);
     }
 
-    // === READ CURRENT VALUES ===
+    // === READ CURRENT VALUES (sync - one-time reads on menu open) ===
     _readCurrentValues() {
         try {
             let [ok, contents] = GLib.file_get_contents(this._gpuPerfPath);
@@ -436,44 +488,51 @@ class OnexpowerApplet extends Applet.IconApplet {
         this._cpuMaxLabel.text = "CPU Maximum Freq: " + this._cpuMaxMhz + " MHz";
     }
 
-    // === TOOLTIP ===
-    _updateTooltip() {
-        let gpu = this._readFile(this._gpuPerfPath);
-        let gpuMode = gpu ? gpu.trim() : "?";
-        let cpuPerf;
-        try {
-            let path = (this._cpuMode === "active") ? CPU_EPP : CPU_GOV;
-            cpuPerf = this._readFile(path);
-        } catch(e) {}
-        let cpuPerfMode = cpuPerf ? cpuPerf.trim() : "?";
+    // === ASYNC TOOLTIP (5-second poll) ===
+    _asyncUpdateTooltip() {
+        if (this._tooltipReading) return;
+        this._tooltipReading = true;
 
-        let parts = [];
+        let gpuFile = Gio.File.new_for_path(this._gpuPerfPath);
+        gpuFile.load_contents_async(null, (file, res) => {
+            let gpuMode = "?";
+            try {
+                let [ok, contents] = file.load_contents_finish(res);
+                gpuMode = new TextDecoder().decode(contents).trim();
+            } catch(e) {}
 
-        if (this._tdpAdvanced) {
-            parts.push("TDP Sustained: " + this._tdpSustained + "W");
-            parts.push("TDP Boost: " + this._tdpBoost + "W");
-        } else {
-            parts.push("TDP Average: " + this._tdpAvg + "W");
-        }
+            let perfPath = (this._cpuMode === "active") ? CPU_EPP : CPU_GOV;
+            let cpuFile = Gio.File.new_for_path(perfPath);
+            cpuFile.load_contents_async(null, (file2, res2) => {
+                let cpuPerfMode = "?";
+                try {
+                    let [ok2, contents2] = file2.load_contents_finish(res2);
+                    cpuPerfMode = new TextDecoder().decode(contents2).trim();
+                } catch(e) {}
 
-        parts.push("iGPU Perf Mode: " + gpuMode);
-        parts.push("CPU Perf Mode: " + cpuPerfMode);
+                let parts = [];
 
-        if (this._cpuAdvanced && this._cpuMode !== "active") {
-            parts.push("CPU Min Freq: " + this._cpuMinMhz + "MHz");
-            parts.push("CPU Max Freq: " + this._cpuMaxMhz + "MHz");
-        }
+                if (this._tdpAdvanced) {
+                    parts.push("TDP Sustained: " + this._tdpSustained + "W");
+                    parts.push("TDP Boost: " + this._tdpBoost + "W");
+                } else {
+                    parts.push("TDP Average: " + this._tdpAvg + "W");
+                }
 
-        parts.push("Target Temp: " + this._tempC + "\u00B0C");
+                parts.push("iGPU Perf Mode: " + gpuMode);
+                parts.push("CPU Perf Mode: " + cpuPerfMode);
 
-        this.set_applet_tooltip(parts.join(" | "));
-    }
+                if (this._cpuAdvanced && this._cpuMode !== "active") {
+                    parts.push("CPU Min Freq: " + this._cpuMinMhz + "MHz");
+                    parts.push("CPU Max Freq: " + this._cpuMaxMhz + "MHz");
+                }
 
-    _readFile(path) {
-        try {
-            let [success, contents] = GLib.file_get_contents(path);
-            return success ? new TextDecoder().decode(contents) : null;
-        } catch(e) { return null; }
+                parts.push("Target Temp: " + this._tempC + "\u00B0C");
+
+                this.set_applet_tooltip(parts.join(" | "));
+                this._tooltipReading = false;
+            });
+        });
     }
 
     // === HANDLERS: TDP ===
@@ -489,7 +548,7 @@ class OnexpowerApplet extends Applet.IconApplet {
     _onTdpAdvancedToggled(switchItem) {
         this._tdpAdvanced = switchItem.state;
         this._applyTdpAdvancedState();
-        this._updateTooltip();
+        this._asyncUpdateTooltip();
     }
 
     _onTdpSusChanged(slider) {
@@ -558,7 +617,7 @@ class OnexpowerApplet extends Applet.IconApplet {
     _onCpuAdvancedToggled(switchItem) {
         this._cpuAdvanced = switchItem.state;
         this._applyCpuAdvancedState();
-        this._updateTooltip();
+        this._asyncUpdateTooltip();
         if (!this._cpuAdvanced) {
             this._cpuMinMhz = CPU_FREQ_MIN;
             this._cpuMaxMhz = CPU_FREQ_MAX;
