@@ -10,9 +10,7 @@ const Util = imports.misc.util;
 const CPU_MIN   = "/sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq";
 const CPU_MAX   = "/sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq";
 const CPU_EPP   = "/sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference";
-const CPU_EPP_ALL = "/sys/devices/system/cpu*/cpufreq/energy_performance_preference";
 const CPU_GOV   = "/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor";
-const CPU_GOV_ALL = "/sys/devices/system/cpu*/cpufreq/scaling_governor";
 const CPU_STATUS = "/sys/devices/system/cpu/amd_pstate/status";
 const ACPI_CALL = "/proc/acpi/call";
 
@@ -275,7 +273,7 @@ class OnexpowerApplet extends Applet.IconApplet {
         if (!this._sudoersMissing) {
             this._writeTDP(this._tdpAvg, this._tdpAvg, this._tdpAvg, this._tempC);
             this._run("echo " + this._gpuMode + " | sudo tee " + this._gpuPerfPath + " > /dev/null");
-            let cpuTarget = (this._cpuMode === "active") ? CPU_EPP_ALL : CPU_GOV_ALL;
+            let cpuTarget = (this._cpuMode === "active") ? CPU_EPP : CPU_GOV;
             this._run("echo " + this._cpuPerfMode + " | sudo tee " + cpuTarget + " > /dev/null");
         }
     }
@@ -318,7 +316,7 @@ class OnexpowerApplet extends Applet.IconApplet {
         GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2000, () => {
             this._writeTDP(this._tdpAvg, this._tdpAvg, this._tdpAvg, this._tempC);
             this._run("echo " + this._gpuMode + " | sudo tee " + this._gpuPerfPath + " > /dev/null");
-            let cpuTarget = (this._cpuMode === "active") ? CPU_EPP_ALL : CPU_GOV_ALL;
+            let cpuTarget = (this._cpuMode === "active") ? CPU_EPP : CPU_GOV;
             this._run("echo " + this._cpuPerfMode + " | sudo tee " + cpuTarget + " > /dev/null");
             return false;
         });
@@ -609,7 +607,7 @@ class OnexpowerApplet extends Applet.IconApplet {
         if (mode === this._cpuPerfMode) return;
         this._cpuPerfMode = mode;
         this._cpuPerfLabel.text = "CPU Performance Mode: " + mode;
-        let target = (this._cpuMode === "active") ? CPU_EPP_ALL : CPU_GOV_ALL;
+        let target = (this._cpuMode === "active") ? CPU_EPP : CPU_GOV;
         this._run("echo " + mode + " | sudo tee " + target + " > /dev/null");
         this._status("CPU: " + mode);
     }
